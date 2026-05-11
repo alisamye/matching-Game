@@ -63,7 +63,7 @@
             background-color: #e05d2d;
             color: rgb(28, 25, 25);;
         }
-        #moves {
+        #moves, #player-score, #AI-score {
             margin-top: 20px;
             font-size: 18px;
             background-color: #e05d2d;
@@ -72,7 +72,7 @@
             width: fit-content;
             border-radius: 3px;
         }
-        #difficulty {
+        #difficulty, #type {
             padding: 5px;
             font-size: 16px;
             border: #ae1313 solid 1px;
@@ -103,53 +103,52 @@
                 <option value="hard">Hard</option>
             </select>
         </div>
+        <div id="drop-down">
+            <label for="type">Choose a game type:</label>
+            <select id="type" defaultValue="single">
+                <option value="single">Single Player</option>
+                <option value="competitive">Competitive</option>
+            </select>
+        </div>
         <button id="start-button" onclick="initializeGame()">Start Game</button>
         <button id="reset-button" onclick="resetGame()">Reset Game</button>
-        <div id="moves">Moves <span id="moves-count">0</span></div>
+        <div id="moves"> Moves <span id="moves-count">0</span></div>
+        <div id="player-score"> Player Score: <span id="player-score-count">0</span></div>
+        <div id="AI-score"> AI Score: <span id="AI-score-count">0</span></div>
     </div>
 
     <div id="game-board"></div>
 
     <script>
         const gameBoard = document.getElementById('game-board');
+        document.getElementById('moves').style.display = 'none'; // Hide moves until game starts
+        document.getElementById('player-score').style.display = 'none'; // Hide player score until game starts
+        document.getElementById('AI-score').style.display = 'none'; // Hide AI score until game starts
         let difficulty = document.getElementById('difficulty').value;
         let cards = [];
         let flippedCards = [];
-        let matchedPairs = 0;
         let totalPairs = 0;
         let gameStarted = false;
         let moves = 0;
-        //const width = 5; // Number of cards per row
+        let playerScore = 0;
+        let AIScore = 0;
+        let myTurn = true; // true for player, false for AI
+        let remainingPairs = 0;
+        let AImemory = {}; // To store AI's memory of card positions and values
+        let type = document.getElementById('type').value;
         function getTotalPairs(difficulty) {
-            switch (difficulty) {
-                case 'easy':
-                    return 12; 
-                case 'medium':
-                    return 16; 
-                case 'hard':
-                    return 20; 
-                default:
-                    return 16; // Default to medium
-            }
+            const map = {'easy': 12, 'medium': 16, 'hard': 20};
+            return map[difficulty] || 16; // Default to medium if difficulty is not recognized
         }
         function getNumberOfMoves(difficulty) {
-            switch (difficulty) {
-                case 'easy':
-                    return 24; 
-                case 'medium':
-                    return 32; 
-                case 'hard':
-                    return 40; 
-                default:
-                    return 32; // Default to medium
-            }
-        }
+            const map = {'easy': 24, 'medium': 32, 'hard': 40};
+            return map[difficulty] || 32; // Default to medium if difficulty is not recognized
+        }   
         function generateCards(totalPairs) {
             const shapes = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T'];
             const cardValues = [];
-            for (let i = 1; i <= totalPairs; i++) {
-                cardValues.push(shapes[i-1]);
-                cardValues.push(shapes[i-1]); // Add a pair
+            for (let i = 0; i < totalPairs; i++) {
+                cardValues.push(shapes[i], shapes[i]); // Add a pair of each shape
             }
             return cardValues;
         }
@@ -160,14 +159,28 @@
             }
         }
         function flipCard(event) {
+            if (!myTurn) return; // Prevent player from flipping cards during AI's turn
             const card = event.currentTarget;
             if (flippedCards.length < 2 && !card.classList.contains('flipped') && !card.classList.contains('removed')) {
                 card.classList.add('flipped');
                 flippedCards.push(card);
                 card.textContent = card.dataset.value; // Show the card value
                 if (flippedCards.length === 2) {
-                    moves--;
-                    document.getElementById('moves-count').textContent = moves;
+                    if (type === "single"){
+                        moves--;
+                        document.getElementById('moves-count').textContent = moves;
+                    }
+                    setTimeout(checkForMatch, 1000);
+                }
+            }
+        }
+        function AIflipCard(index) {
+            const card = document.querySelector(`.card[data-index="${index}"]`);
+            if (card && !card.classList.contains('flipped') && !card.classList.contains('removed')) {
+                card.classList.add('flipped');
+                flippedCards.push(card);
+                card.textContent = card.dataset.value; // Show the card value
+                if (flippedCards.length === 2) {
                     setTimeout(checkForMatch, 1000);
                 }
             }
@@ -175,19 +188,50 @@
         function checkForMatch() {
             const [card1, card2] = flippedCards;
             if (card1.dataset.value === card2.dataset.value) {
-                matchedPairs++;
-                if (matchedPairs === totalPairs) {
-                    setTimeout(() => alert('Congratulations! You found all pairs!'), 500);
-                    resetGame();
-                    return;
+                if (myTurn) {
+                    playerScore++;
+                } else {
+                    AIScore++;
+                    document.getElementById('AI-score-count').textContent = AIScore;
                 }
+                if (type === 'competitive') {
+                    // Update AI memory
+                    AImemory[card1.dataset.value] = AImemory[card1.dataset.value] || [];
+                    if (!AImemory[card1.dataset.value].includes(parseInt(card1.dataset.index))) {
+                        AImemory[card1.dataset.value].push(parseInt(card1.dataset.index));
+                    }
+                    AImemory[card2.dataset.value] = AImemory[card2.dataset.value] || [];
+                    if (!AImemory[card2.dataset.value].includes(parseInt(card2.dataset.index))) {
+                        AImemory[card2.dataset.value].push(parseInt(card2.dataset.index));
+                    }
+                    document.getElementById('player-score-count').textContent = playerScore;
+                    remainingPairs--;
+                    if (remainingPairs === 0) {
+                        if (playerScore > AIScore) {
+                            setTimeout(() => alert('Congratulations! You won the game!'), 500);
+                        } else if (playerScore < AIScore) {
+                            setTimeout(() => alert('Game Over! The AI won the game!'), 500);
+                        } else {
+                            setTimeout(() => alert('It\'s a tie!'), 500);
+                        }
+                        resetGame();
+                        return;
+                    }
+                } else {
+                    if (playerScore === totalPairs) {
+                        setTimeout(() => alert('Congratulations! You found all pairs!'), 500);
+                        resetGame();
+                        return;
+                    }
+                }
+
                 card1.classList.remove('flipped');
                 card2.classList.remove('flipped');
                 card1.textContent = '';
                 card2.textContent = '';
                 card1.classList.add('removed');
                 card2.classList.add('removed');
-                if (moves === 0) {
+                if (moves === 0 && type === 'single') {
                     setTimeout(() => alert('Game Over! You ran out of moves!'), 500);
                     resetGame();
                     return;
@@ -197,13 +241,68 @@
                 card2.classList.remove('flipped');
                 card1.textContent = '';
                 card2.textContent = '';
-                if (moves === 0) {
+                if (type === 'competitive') {
+                    // Update AI memory
+                    AImemory[card1.dataset.value] = AImemory[card1.dataset.value] || [];
+                    if (!AImemory[card1.dataset.value].includes(parseInt(card1.dataset.index))) {
+                        AImemory[card1.dataset.value].push(parseInt(card1.dataset.index));
+                    }
+                    AImemory[card2.dataset.value] = AImemory[card2.dataset.value] || [];
+                    if (!AImemory[card2.dataset.value].includes(parseInt(card2.dataset.index))) {
+                        AImemory[card2.dataset.value].push(parseInt(card2.dataset.index));
+                    }
+                }
+                if (moves === 0 && type === 'single') {
                     setTimeout(() => alert('Game Over! You ran out of moves!'), 500);
                     resetGame();
                     return;
                 }
             }
             flippedCards = [];
+            if (type === 'competitive') {
+                myTurn = !myTurn; // Switch turns
+                if (!myTurn) {
+                    AImove();
+                }
+            }
+        }
+        function AImove() {
+            // AI tries to find a match based on its memory
+            for (let value in AImemory) {
+                if (AImemory[value].length === 2) {
+                    const [index1, index2] = AImemory[value];
+                    const card1 = document.querySelector(`.card[data-index="${index1}"]`);
+                    const card2 = document.querySelector(`.card[data-index="${index2}"]`);
+                    if (!card1.classList.contains('removed') && !card2.classList.contains('removed')) {
+                        setTimeout(() => {AIflipCard(index1)}, 1000);
+                        setTimeout(() => {AIflipCard(index2)}, 2000);
+                        return;
+                    }
+                }
+            }
+            // If no known matches, flip a random card not in memory
+            const unknownCards = cards.map((value, index) => index).filter(index => {
+                // filter out indices that are already known in AI memory
+                if (AImemory[cards[index]] && AImemory[cards[index]].includes(index)) {
+                    return false; // This card is known, skip it
+                }
+                return true; // This card is unknown, include it
+            });
+            const index1 = unknownCards[0];
+            // see if match for index1 is known in memory
+            const value1 = cards[index1];
+            if (AImemory[value1] && AImemory[value1].length === 1) {
+                const knownIndex = AImemory[value1][0];
+                if (knownIndex !== index1) {
+                    setTimeout(() => {AIflipCard(index1)}, 1000);
+                    setTimeout(() => {AIflipCard(knownIndex)}, 2000);
+                    return;
+                }
+            }
+            const index2 = unknownCards[1];
+            setTimeout(() => {AIflipCard(index1)}, 1000);
+            setTimeout(() => {AIflipCard(index2)}, 2000);
+
         }
         function renderCards() {
             gameBoard.innerHTML = '';
@@ -219,9 +318,22 @@
         function initializeGame() {
             if (gameStarted) return;
             difficulty = document.getElementById('difficulty').value;
+            type = document.getElementById('type').value;
             totalPairs = getTotalPairs(difficulty);
-            moves = getNumberOfMoves(difficulty);
-            document.getElementById('moves-count').textContent = moves;
+            if (type === 'competitive') {
+                document.getElementById('player-score').style.display = 'block'; // Show player score
+                document.getElementById('AI-score').style.display = 'block'; // Show AI score
+                document.getElementById('player-score-count').textContent = '0';
+                document.getElementById('AI-score-count').textContent = '0';
+                document.getElementById('moves').style.display = 'none'; // Show moves
+                remainingPairs = totalPairs; // Initialize remaining pairs for competitive mode
+            } else {
+                document.getElementById('player-score').style.display = 'none'; // Hide player score
+                document.getElementById('AI-score').style.display = 'none'; // Hide AI score
+                document.getElementById('moves').style.display = 'block'; // Show moves
+                moves = getNumberOfMoves(difficulty);
+                document.getElementById('moves-count').textContent = moves;
+            }  
             cards = generateCards(totalPairs);
             shuffle(cards);
             renderCards();
@@ -229,12 +341,21 @@
         }
         function resetGame() {
             gameStarted = false;
-            matchedPairs = 0;
+            remainingPairs = 0;
             flippedCards = [];
             cards = [];
+            AImemory = {};
             moves = 0;
+            playerScore = 0;
+            AIScore = 0;
+            myTurn = true;
             gameBoard.innerHTML = '';
             document.getElementById('moves-count').textContent = '0';
+            document.getElementById('player-score-count').textContent = '0';
+            document.getElementById('AI-score-count').textContent = '0';
+            document.getElementById('player-score').style.display = 'none'; // Hide player score
+            document.getElementById('AI-score').style.display = 'none'; // Hide AI score
+            document.getElementById('moves').style.display = 'none'; // Show moves
         }
 
     </script>
